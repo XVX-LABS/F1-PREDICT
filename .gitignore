@@ -122,3 +122,15 @@ Frontend/public/models/
 Frontend/public/team-logos/
 Frontend/public/track_schedule/
 Frontend/public/carbon-pattern.png
+
+# python / node environments and caches
+.venv/
+**/.venv/
+__pycache__/
+*.pyc
+node_modules/
+dist/
+
+# generated reports and lint output
+backend/reports/
+Frontend/lint_results.json
