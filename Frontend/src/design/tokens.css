@@ -1,0 +1,40 @@
+/* F1-PREDICT design tokens. Flat, sharp, opaque.
+   Single source of truth: Tailwind reads these via var(), and charts/SVG can use
+   them directly (stroke="var(--red)"). Do not add alpha variants. */
+:root {
+  /* surfaces */
+  --ink:    #15151E;   /* page */
+  --panel:  #1F1F27;   /* cards, tables */
+  --line:   #38383F;   /* every border and divider */
+
+  /* text */
+  --text:   #FFFFFF;
+  --muted:  #A0A0A8;
+
+  /* the one accent: primary action, race leader, selected state */
+  --red:    #E10600;
+
+  /* timing screen colours: only for what they mean on a timing screen */
+  --purple: #B138DD;   /* overall best */
+  --green:  #00D166;   /* personal best / gaining */
+  --yellow: #FFD60A;   /* caution / safety car */
+
+  /* tyre compounds */
+  --soft:   #FF3B30;
+  --medium: #FFD60A;
+  --hard:   #FFFFFF;
+  --inter:  #3DDC84;
+  --wet:    #2F80ED;
+}
+
+html { background: var(--ink); color: var(--text); }
+body {
+  font-family: 'Barlow', system-ui, sans-serif;
+  font-size: 15px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+/* lap times, gaps and positions line up in columns */
+.num { font-variant-numeric: tabular-nums; }
+:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
