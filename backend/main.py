@@ -21,6 +21,7 @@ import api.weather as weather
 import api.baseline as baseline
 import api.intelligence as intelligence
 import api.live as live
+import api.predictions as predictions
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
@@ -79,6 +80,7 @@ app.include_router(weather.router, prefix="/api", tags=["weather"])
 app.include_router(baseline.router)
 app.include_router(intelligence.router)
 app.include_router(live.router)
+app.include_router(predictions.router)
 
 import api.live_telemetry as telemetry
 import api.ws_race as ws_race

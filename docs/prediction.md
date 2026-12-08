@@ -1,0 +1,7 @@
+# Race prediction pipeline
+
+The pipeline uses LightGBM LambdaRank because race outcomes are naturally a within-race ordering problem. Its relevance target is derived only from the observed finishing position of earlier races. The model receives grid, qualifying gap, and rolling driver/constructor/circuit/DNF summaries. Scores are converted to a Plackett–Luce finish distribution with Gumbel-top-k sampling to produce win, podium, top-10 and expected-position estimates. The script evaluates each race using only earlier rounds and reports alongside grid order and cumulative race-points standings.
+
+Metrics are out-of-sample: Spearman rank correlation, top-three overlap, winner log loss, Brier score and probability calibration bins. The generated report explicitly records whether the ranking model beats the grid baseline. An unsuccessful comparison is reported as-is; there is no leakage-based tuning.
+
+Run `python backend/scripts/train_and_backtest.py` from the repository root. Jolpica schedules, results and qualifying records are cached below `backend/cache/prediction_raw/`; FastF1 results are used as a fallback when Jolpica has no result collection. Generated artifacts are written below `backend/prediction_artifacts/`. Generated predictions and model binaries are ignored by Git; only `metrics.json` is intended for version control. The `/next` route selects the next scheduled race without results and forecasts it when qualifying data is available. The walk-forward warm-up uses grid order until enough earlier races exist to fit the ranker.

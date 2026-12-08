@@ -104,6 +104,8 @@ htmlcov/
 *~
 backend/serviceaccountkey.json
 backend/cache/
+backend/prediction_artifacts/*
+!backend/prediction_artifacts/metrics.json
 *.sqlite
 f1-race-replay-main/
 Frontend/dist/

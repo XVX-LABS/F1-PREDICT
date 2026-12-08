@@ -1,0 +1,113 @@
+{
+  "generated_at": "2026-12-08T06:14:31.257909+00:00",
+  "evaluated_races": 196,
+  "metrics": {
+    "model": {
+      "races": 196,
+      "spearman_rank_correlation": 0.6353670408347298,
+      "top3_hit_rate": 0.6717687074829933,
+      "winner_log_loss": 1.4483132898821063,
+      "winner_brier_score": 0.6387003983673469,
+      "calibration_curve": [
+        {
+          "bin": 0,
+          "count": 3399,
+          "mean_predicted": 0.018549043836422432,
+          "observed_rate": 0.0073551044424830835
+        },
+        {
+          "bin": 1,
+          "count": 299,
+          "mean_predicted": 0.14479933110367899,
+          "observed_rate": 0.15384615384615385
+        },
+        {
+          "bin": 2,
+          "count": 107,
+          "mean_predicted": 0.24039999999999992,
+          "observed_rate": 0.308411214953271
+        },
+        {
+          "bin": 3,
+          "count": 65,
+          "mean_predicted": 0.35187692307692303,
+          "observed_rate": 0.49230769230769234
+        },
+        {
+          "bin": 4,
+          "count": 63,
+          "mean_predicted": 0.448926984126984,
+          "observed_rate": 0.6984126984126984
+        },
+        {
+          "bin": 5,
+          "count": 18,
+          "mean_predicted": 0.537,
+          "observed_rate": 0.7222222222222222
+        },
+        {
+          "bin": 6,
+          "count": 5,
+          "mean_predicted": 0.6227199999999999,
+          "observed_rate": 0.6
+        }
+      ]
+    },
+    "grid": {
+      "races": 196,
+      "spearman_rank_correlation": 0.6433978649559617,
+      "top3_hit_rate": 0.6649659863945577,
+      "winner_log_loss": 1.7467846356247236,
+      "winner_brier_score": 0.6503494616326531,
+      "calibration_curve": [
+        {
+          "bin": 0,
+          "count": 3564,
+          "mean_predicted": 0.0076462962962963585,
+          "observed_rate": 0.013468013468013467
+        },
+        {
+          "bin": 2,
+          "count": 196,
+          "mean_predicted": 0.22921122448979536,
+          "observed_rate": 0.20918367346938777
+        },
+        {
+          "bin": 6,
+          "count": 196,
+          "mean_predicted": 0.6317510204081656,
+          "observed_rate": 0.5459183673469388
+        }
+      ]
+    },
+    "championship": {
+      "races": 196,
+      "spearman_rank_correlation": 0.4550441184527542,
+      "top3_hit_rate": 0.48809523809523814,
+      "winner_log_loss": 3.7651388766923146,
+      "winner_brier_score": 0.8990335224489796,
+      "calibration_curve": [
+        {
+          "bin": 0,
+          "count": 3566,
+          "mean_predicted": 0.007739820527201327,
+          "observed_rate": 0.022714526079641053
+        },
+        {
+          "bin": 2,
+          "count": 195,
+          "mean_predicted": 0.23241538461538463,
+          "observed_rate": 0.2512820512820513
+        },
+        {
+          "bin": 6,
+          "count": 195,
+          "mean_predicted": 0.6311733333333331,
+          "observed_rate": 0.3384615384615385
+        }
+      ]
+    }
+  },
+  "beats_grid": false,
+  "conclusion": "The ranking model does not beat the grid baseline on Spearman correlation."
+}

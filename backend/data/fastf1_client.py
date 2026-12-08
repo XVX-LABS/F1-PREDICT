@@ -14,6 +14,7 @@ logger = logging.getLogger(__name__)
 
 # Enable FastF1 cache
 CACHE_DIR = os.getenv("FASTF1_CACHE_DIR", "cache")
+os.makedirs(CACHE_DIR, exist_ok=True)
 fastf1.Cache.enable_cache(CACHE_DIR)
 
 class FastF1Client:
