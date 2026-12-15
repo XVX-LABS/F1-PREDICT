@@ -48,7 +48,7 @@ def _data_if_available():
 
 
 def _forecast(requested_season, requested_round):
-    seasons = load_seasons(refresh_current=True)
+    seasons = load_seasons(refresh_current=True, include_qualifying_timing=False)
     races = sorted((race for season in seasons for race in season["races"]), key=lambda r: (r["date"], r["season"], r["round"]))
     target = next((race for race in races if (requested_season is None or race["season"] == requested_season)
                    and (requested_round is None or race["round"] == requested_round) and not race["results"]), None)
@@ -56,6 +56,9 @@ def _forecast(requested_season, requested_round):
         raise HTTPException(status_code=404, detail="No scheduled race without results was found")
     if not target["qualifying"]:
         target["qualifying"] = load_qualifying(target["season"], target["round"], refresh=True)
+    # Only the requested event needs live FastF1 qualifying lap enrichment.
+    from prediction.data import _add_fastf1_qualifying_gaps
+    _add_fastf1_qualifying_gaps([{"season": target["season"], "races": [target]}])
     prior_seasons = [{"season": season["season"], "races": [race for race in season["races"]
                       if (race["date"], race["season"], race["round"]) < (target["date"], target["season"], target["round"]) and race["results"]]}
                      for season in seasons]

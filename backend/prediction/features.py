@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections import defaultdict, deque
+import math
 from typing import Any
 
 POINTS = {1: 25, 2: 18, 3: 15, 4: 12, 5: 10, 6: 8, 7: 6, 8: 4, 9: 2, 10: 1}
@@ -20,7 +21,9 @@ def build_feature_rows(seasons: list[dict[str, Any]], form_window: int = 5) -> l
         pole_time = _qualifying_time(pole["raw"]) if pole else None
         for driver_id, q in qualifying.items():
             result = results.get(driver_id, {})
-            constructor_id = result.get("constructor_id") or q.get("constructor_id", "") or driver_constructor.get(driver_id, "")
+            # Constructor assignment comes from the qualifying entry or prior history,
+            # never from the target race result row.
+            constructor_id = q.get("constructor_id", "") or driver_constructor.get(driver_id, "")
             old_form = list(driver_form[driver_id])
             team_form = list(constructor_form[constructor_id]) if constructor_id else []
             circuit_history = circuit_form[(driver_id, race["circuit"])]
@@ -29,7 +32,8 @@ def build_feature_rows(seasons: list[dict[str, Any]], form_window: int = 5) -> l
                 "season": race["season"], "round": race["round"], "date": race["date"], "circuit": race["circuit"],
                 "driver_id": driver_id, "constructor_id": constructor_id,
                 "grid_position": float(q["grid"] or 20),
-                "qualifying_gap": max(0.0, time - pole_time) if time is not None and pole_time is not None else 0.0,
+                "qualifying_gap": max(0.0, time - pole_time) if time is not None and pole_time is not None
+                                  and math.isfinite(time) and math.isfinite(pole_time) else None,
                 "driver_form": _mean(old_form, 15.0), "constructor_form": _mean(team_form, 15.0),
                 "circuit_form": _mean(circuit_history[-form_window:], 15.0),
                 "dnf_rate": _mean(list(dnf[driver_id]), 0.2),
@@ -73,8 +77,9 @@ def _by_driver(race):
         driver = raw.get("driver", raw.get("Driver", {})) or {}
         driver_id = str(driver.get("driverId") or raw.get("driverId") or "")
         if driver_id:
+            constructor = raw.get("constructor", raw.get("Constructor", {})) or {}
             qualifying[driver_id] = {"grid": _int(raw.get("position"), 20), "raw": raw,
-                                     "constructor_id": str((raw.get("constructor", {}) or {}).get("constructorId", ""))}
+                                     "constructor_id": str(constructor.get("constructorId", ""))}
     return results, qualifying
 
 

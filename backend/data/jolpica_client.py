@@ -17,12 +17,14 @@ class JolpicaClient:
         self.api_key = JOLPICA_API_KEY
         self.base_url = JOLPICA_BASE_URL
         self.available = True
+        self.last_raw_response: Dict[str, Any] | None = None
 
     def _get_headers(self) -> Dict[str, str]:
         return {"Authorization": f"Bearer {self.api_key}"} if self.api_key else {}
 
     def _get_collection(self, path: str, collection: str) -> List[Dict[str, Any]] | None:
         global _LAST_REQUEST
+        self.last_raw_response = None
         try:
             delay = 0.35 - (time.monotonic() - _LAST_REQUEST)
             if delay > 0:
@@ -37,6 +39,7 @@ class JolpicaClient:
                 time.sleep(min(30.0, float(response.headers.get("Retry-After", 2 ** attempt))))
             response.raise_for_status()
             body = response.json()
+            self.last_raw_response = body
             data = body.get("MRData", body.get("data", body)) if isinstance(body, dict) else {}
             race_table = data.get("RaceTable", {})
             if collection == "Races":

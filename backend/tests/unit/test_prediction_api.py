@@ -4,6 +4,7 @@ from fastapi.testclient import TestClient
 from fastapi import FastAPI
 
 from api import predictions
+from prediction import data as prediction_data
 
 
 def _client():
@@ -16,19 +17,22 @@ def test_prediction_endpoints_return_pydantic_shapes(tmp_path, monkeypatch):
     monkeypatch.setattr(predictions, "ARTIFACTS", tmp_path)
     race = {"season": 2024, "round": 1, "date": "2099-03-01", "circuit": "test", "results": [],
             "qualifying": [{"driver": {"driverId": "d1"}, "position": "1", "Q1": "1:30.000"}]}
-    monkeypatch.setattr(predictions, "load_seasons", lambda refresh_current=False: [{"season": 2024, "races": [race]}])
+    monkeypatch.setattr(predictions, "load_seasons", lambda refresh_current=False, include_qualifying_timing=True: [{"season": 2024, "races": [race]}])
     monkeypatch.setattr(predictions, "fit_ranker", lambda rows: None)
+    monkeypatch.setattr(prediction_data, "_add_fastf1_qualifying_gaps", lambda seasons: None)
     (tmp_path / "backtest_predictions.json").write_text("[]")
     (tmp_path / "metrics.json").write_text(json.dumps({"metrics": {}, "beats_grid": False,
-                                                       "conclusion": "The model does not beat grid."}))
+                                                       "conclusion": "The model does not beat grid.",
+                                                       "warmup_grid_races": 1, "qualifying_gap_coverage": 0.25}))
     client = _client()
     assert client.get("/api/predictions/next").status_code == 200
     assert client.get("/api/predictions/2024/1").json()["predictions"][0]["driver_id"] == "d1"
     assert client.get("/api/predictions/backtest").status_code == 200
+    assert client.get("/api/predictions/backtest").json()["qualifying_gap_coverage"] == 0.25
 
 
 def test_prediction_endpoint_reports_missing_race(monkeypatch):
-    monkeypatch.setattr(predictions, "load_seasons", lambda refresh_current=False: [])
+    monkeypatch.setattr(predictions, "load_seasons", lambda refresh_current=False, include_qualifying_timing=True: [])
     client = _client()
     response = client.get("/api/predictions/1900/99")
     assert response.status_code == 404

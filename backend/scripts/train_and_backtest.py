@@ -34,6 +34,8 @@ def main():
                   "The ranking model does not beat the grid baseline on Spearman correlation.")
     report = {"generated_at": datetime.now(timezone.utc).isoformat(),
               "evaluated_races": len(backtest["predictions"]), "metrics": backtest["metrics"],
+              "warmup_grid_races": backtest["warmup_grid_races"],
+              "qualifying_gap_coverage": (sum(r["qualifying_gap"] is not None for r in rows) / len(rows)),
               "beats_grid": backtest["beats_grid"], "conclusion": conclusion}
     (ARTIFACTS / "metrics.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     if model is not None:

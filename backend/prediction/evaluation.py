@@ -24,7 +24,8 @@ def walk_forward(rows: list[dict[str, Any]]) -> dict[str, Any]:
             continue
         model = fit_ranker(history)
         model_preds = predict_race(current, model, fallback="grid")
-        race_output = {"season": key[0], "round": key[1], "model": model_preds}
+        race_output = {"season": key[0], "round": key[1], "model": model_preds,
+                       "model_fitted": model is not None}
         for kind in ("grid", "championship"):
             scores = baseline_scores(current, kind)
             race_output[kind] = predict_race(current, scores=scores)
@@ -35,6 +36,7 @@ def walk_forward(rows: list[dict[str, Any]]) -> dict[str, Any]:
     model_corr = summaries["model"]["spearman_rank_correlation"]
     grid_corr = summaries["grid"]["spearman_rank_correlation"]
     return {"metrics": summaries, "predictions": all_predictions,
+            "warmup_grid_races": sum(not race["model_fitted"] for race in all_predictions),
             "beats_grid": model_corr is not None and grid_corr is not None and model_corr > grid_corr}
 
 

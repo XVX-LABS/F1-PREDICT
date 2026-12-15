@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from "react";
-import { transformTimelineData, DRIVER_INFO } from "../utils/ReplayDataHelper";
+import { transformTimelineData } from "../utils/ReplayDataHelper";
 import { RaceTimeline } from '../types/domain';
 import { ReplayState, TelemetrySample } from "../utils/ReplayEngine";
 
@@ -18,6 +18,7 @@ const apiBases = (() => {
 export function useReplay(raceId: string) {
     const [state, setState] = useState<ReplayState | null>(null);
     const [loading, setLoading] = useState(false);
+    const [error, setError] = useState<string | null>(null);
     const [maxTime, setMaxTime] = useState(6000);
     const [trackPath, setTrackPath] = useState<Array<{ x: number; y: number }>>([]);
     const [playing, setPlayingState] = useState(false);
@@ -101,17 +102,20 @@ export function useReplay(raceId: string) {
                 clearLoadWatchdog();
             } else if (type === 'ERROR') {
                 console.error('[useReplay] Worker error:', payload.message);
+                setError(String(payload.message || 'The replay engine could not load this race.'));
                 setLoading(false);
                 clearLoadWatchdog();
             }
         };
         worker.onerror = (e) => {
             console.error('[useReplay] Worker runtime error:', e);
+            setError('The replay engine stopped unexpectedly. Reload the page to try again.');
             setLoading(false);
             clearLoadWatchdog();
         };
         worker.onmessageerror = (e) => {
             console.error('[useReplay] Worker message error:', e);
+                setError('The replay data could not be read by the replay engine.');
             setLoading(false);
             clearLoadWatchdog();
         };
@@ -142,10 +146,12 @@ export function useReplay(raceId: string) {
         async function fetchAndLoad() {
             console.log('[useReplay] Fetching timeline for:', raceId);
             setLoading(true);
+            setError(null);
             setState(null);
             clearLoadWatchdog();
             loadWatchdogRef.current = window.setTimeout(() => {
                 console.warn('[useReplay] Load watchdog tripped; clearing synchronizing state');
+                setError('Replay data is taking too long to load. Check the backend and try again.');
                 setLoading(false);
             }, 30000);
             try {
@@ -367,8 +373,12 @@ export function useReplay(raceId: string) {
                         );
                         finalTelemetry = mergedTelemetry;
                         finalMetadata = Object.keys(mergedTelemetry).map(id => ({
-                            ...(DRIVER_INFO[id] || { name: id, team: 'Unknown', color: '#666', number: 0 }),
-                            id
+                            id,
+                            name: id,
+                            team: '',
+                            teamColor: 'var(--muted)',
+                            number: 0,
+                            grid: 0,
                         }));
 
                         const firstDriver = Object.keys(mergedTelemetry)[0];
@@ -398,10 +408,7 @@ export function useReplay(raceId: string) {
                         throw new Error('Timeline contained no usable telemetry');
                     }
                     finalTelemetry = telemetry;
-                    finalMetadata = metadata.map(m => ({
-                        ...m,
-                        ...(DRIVER_INFO[m.id] || {})
-                    }));
+                    finalMetadata = metadata;
                     setTrackPath([]);
                 }
 
@@ -419,16 +426,19 @@ export function useReplay(raceId: string) {
                         dataLoadedRef.current = raceId;
                     } catch (postErr) {
                         console.error('[useReplay] Failed to post LOAD payload to worker:', postErr);
+                        setError('The replay engine rejected the telemetry data. Reload the page to try again.');
                         setLoading(false);
                         clearLoadWatchdog();
                     }
                 } else {
                     console.error('[useReplay] Worker lost during fetch');
+                    setError('The replay engine is unavailable. Reload the page to try again.');
                     setLoading(false);
                     clearLoadWatchdog();
                 }
             } catch (err) {
                 console.error("[useReplay] Failed to fetch replay timeline:", err);
+                setError(err instanceof Error ? err.message : 'Replay data could not be loaded. Check the backend connection and try again.');
                 setLoading(false);
                 clearLoadWatchdog();
             }
@@ -460,6 +470,7 @@ export function useReplay(raceId: string) {
         setSpeed,
         setCurrentTime,
         loading,
+        error,
         currentTime: state?.currentTime ? state.currentTime / 1000 : 0,
         maxTime,
         trackPath

@@ -22,3 +22,5 @@ class BacktestResponse(BaseModel):
     predictions: list[dict]
     generated_at: str | None = None
     evaluated_races: int = 0
+    warmup_grid_races: int = 0
+    qualifying_gap_coverage: float = Field(ge=0, le=1, default=0.0)
