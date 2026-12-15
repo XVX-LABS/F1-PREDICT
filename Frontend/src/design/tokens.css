@@ -36,5 +36,5 @@ body {
 }
 /* lap times, gaps and positions line up in columns */
 .num { font-variant-numeric: tabular-nums; }
-:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

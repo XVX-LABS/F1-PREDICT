@@ -302,7 +302,7 @@ export class ReplayEngine {
             }
 
             // Meta
-            const meta = this.metadata[s.id] || { name: s.id, teamColor: '#CCCCCC' };
+            const meta = this.metadata[s.id] || { name: s.id, teamColor: 'var(--muted)' };
             const inPit = pitCtx.state !== PitState.TRACK;
 
             drivers[s.id] = {
