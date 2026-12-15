@@ -1,7 +1,7 @@
 import unittest
-from services.tyre_model import tyre_lap_time
-from services.fuel_model import fuel_time_penalty
-from services.pit_model import pit_loss
+from engine.physics.tyre import tyre_lap_time
+from engine.physics.fuel import fuel_time_penalty
+from engine.physics.pit import pit_loss
 
 class TestRacePhysics(unittest.TestCase):
     
