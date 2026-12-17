@@ -18,7 +18,6 @@ ROOT = Path(__file__).resolve().parents[2]
 CACHE_DIR = Path(os.getenv("F1_PREDICTION_CACHE", str(ROOT / "backend/cache/prediction_raw")))
 DUMP_DIR = Path(os.getenv("F1_JOLPICA_DUMP_DIR", str(ROOT / "backend/cache/jolpica_dump")))
 DUMP_INFO_URL = "https://api.jolpi.ca/data/dumps/download/"
-_FASTF1_WEATHER_UNAVAILABLE = False
 _FASTF1_QUALIFYING_ATTEMPTS = 0
 _FASTF1_QUALIFYING_LIMIT = int(os.getenv("F1_FASTF1_QUALIFYING_SESSION_LIMIT", "40"))
 
@@ -191,6 +190,7 @@ def _dump_seasons(start_year: int, end_year: int) -> dict[int, dict[int, dict[st
         race_index.setdefault(year, {})[round_num] = {
             "season": year, "round": round_num, "date": race.get("date", "")[:10],
             "circuit": circuit.get("reference", circuit.get("name", "")),
+            "latitude": circuit.get("latitude"), "longitude": circuit.get("longitude"),
             "schedule": {**race, "Circuit": {"circuitId": circuit.get("reference", ""), "circuitName": circuit.get("name", "")}},
             "results": [], "qualifying": [],
         }
@@ -283,40 +283,6 @@ def _fastf1_qualifying_timing(year: int, round_num: int) -> dict[str, dict[str, 
         return {}
 
 
-def _fastf1_race_wet(year: int, round_num: int) -> bool | None:
-    """Return observed rainfall from the race session, or None when unavailable."""
-    global _FASTF1_WEATHER_UNAVAILABLE
-    from data.fastf1_client import fastf1_client
-
-    cache = CACHE_DIR / f"fastf1-race-weather-v1-{year}-{round_num}.json"
-    if cache.exists():
-        cached = json.loads(cache.read_text(encoding="utf-8"))
-        if cached.get("available") is False:
-            _FASTF1_WEATHER_UNAVAILABLE = True
-        return cached.get("wet")
-    if fastf1_client.rate_limited or _FASTF1_WEATHER_UNAVAILABLE:
-        return None
-    weather = fastf1_client.get_race_weather(year, round_num)
-    if weather is None or not hasattr(weather, "columns") or "Rainfall" not in weather.columns or weather.empty:
-        _FASTF1_WEATHER_UNAVAILABLE = True
-        cache.parent.mkdir(parents=True, exist_ok=True)
-        cache.write_text(json.dumps({"available": False}), encoding="utf-8")
-        return None
-    wet = bool(weather["Rainfall"].fillna(False).astype(bool).any())
-    cache.parent.mkdir(parents=True, exist_ok=True)
-    cache.write_text(json.dumps({"available": True, "wet": wet}), encoding="utf-8")
-    return wet
-
-
-def _add_fastf1_wet_flags(seasons: list[dict[str, Any]]) -> None:
-    for season in seasons:
-        for race in season["races"]:
-            if race.get("results"):
-                wet = _fastf1_race_wet(season["season"], race["round"])
-                if wet is not None:
-                    race["wet"] = wet
-
-
 def _add_fastf1_qualifying_gaps(seasons: list[dict[str, Any]]) -> None:
     for season in seasons:
         for race in season["races"]:
@@ -394,5 +360,6 @@ def load_seasons(start_year: int = 2018, today: date | None = None, refresh_curr
     if include_qualifying_timing:
         _add_fastf1_qualifying_gaps(output)
     if include_weather:
-        _add_fastf1_wet_flags(output)
+        from prediction.weather import add_historical_rain_flags
+        add_historical_rain_flags(output)
     return output

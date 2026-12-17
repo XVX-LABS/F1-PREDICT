@@ -5,6 +5,7 @@ from prediction.features import build_feature_rows
 from prediction import evaluation
 from prediction.model import BASE_FEATURES, EXPERIMENT_FEATURES
 from prediction import data
+from prediction import weather
 
 
 def _race(round_num, position):
@@ -23,7 +24,7 @@ def test_features_only_use_races_strictly_before_prediction():
         k: target_after[k] for k in ("driver_form", "constructor_form", "circuit_form", "dnf_rate")}
     assert target_before["driver_form"] == 1
     assert target_before["circuit_form"] == 1
-    assert BASE_FEATURES == ["grid_position", "qualifying_gap", "driver_form", "constructor_form", "circuit_form"]
+    assert BASE_FEATURES == ["grid_position", "qualifying_gap", "qualifying_gap_missing", "driver_form", "constructor_form", "circuit_form"]
 
 
 def test_changing_target_and_later_outcomes_does_not_change_target_features():
@@ -32,7 +33,7 @@ def test_changing_target_and_later_outcomes_does_not_change_target_features():
     changed[1]["results"][0]["constructor"]["constructorId"] = "post-race-only-change"
     first = next(row for row in build_feature_rows([{"season": 2024, "races": baseline}]) if row["round"] == 2)
     second = next(row for row in build_feature_rows([{"season": 2024, "races": changed}]) if row["round"] == 2)
-    feature_names = ("grid_position", "qualifying_gap", "driver_form", "constructor_form", "circuit_form", "dnf_rate", "constructor_dnf_rate", "grid_finish_delta_circuit", "constructor_pace_delta", "wet_form", "championship_points", "constructor_id")
+    feature_names = ("grid_position", "qualifying_gap", "qualifying_gap_missing", "driver_form", "constructor_form", "circuit_form", "dnf_rate", "constructor_dnf_rate", "grid_finish_delta_circuit", "constructor_pace_delta", "wet_form", "championship_points", "constructor_id")
     assert {key: first[key] for key in feature_names} == {key: second[key] for key in feature_names}
 
 
@@ -59,6 +60,7 @@ def test_each_candidate_feature_uses_only_prior_race_information():
     after = next(row for row in build_feature_rows([{"season": 2024, "races": changed}]) if row["round"] == 3 and row["driver_id"] == "d1")
     for feature in EXPERIMENT_FEATURES:
         assert before[feature] == after[feature], feature
+    assert before["qualifying_gap_missing"] == after["qualifying_gap_missing"]
     assert before["wet_form"] == 1
     assert before["constructor_dnf_rate"] == 0
 
@@ -101,7 +103,7 @@ def test_grid_slot_baseline_uses_only_earlier_race_frequencies(monkeypatch):
         for driver, grid in (("a", 1), ("b", 2), ("c", 3)):
             rows.append({"season": 2024, "round": round_num, "driver_id": driver,
                          "grid_position": grid, "finish_position": (1 if grid == winner_position else grid + 2),
-                         "rank_target": 1, "qualifying_gap": None, "driver_form": 1,
+                         "rank_target": 1, "qualifying_gap": None, "qualifying_gap_missing": 1, "driver_form": 1,
                          "constructor_form": 1, "circuit_form": 1, "dnf_rate": 0})
     output = evaluation.walk_forward(rows)
     first = {entry["driver_id"]: entry for entry in output["predictions"][0]["grid_slot"]}
@@ -165,6 +167,29 @@ def test_fastf1_is_only_used_for_qualifying_rows_without_dump_times(monkeypatch)
     assert calls == [(2024, 1)]
     assert seasons[0]["races"][0]["qualifying"][0]["Q1"] == "1:30.000"
     assert seasons[0]["races"][0]["qualifying"][1]["time_source"] == "fastf1"
+
+
+def test_historical_weather_response_is_cached_and_wet_flag_uses_race_day_rain(tmp_path, monkeypatch):
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return None
+
+        def read(self):
+            return b'{"daily":{"time":["2024-03-01"],"rain_sum":[2.4]}}'
+
+    calls = []
+    monkeypatch.setattr(weather, "CACHE_DIR", tmp_path)
+    monkeypatch.setattr(weather.urllib.request, "urlopen", lambda request, timeout: calls.append(request.full_url) or FakeResponse())
+    assert weather.historical_rain_sum(25.5, 50.6, "2024-03-01") == 2.4
+    assert weather.historical_rain_sum(25.5, 50.6, "2024-03-01") == 2.4
+    assert len(calls) == 1
+    seasons = [{"season": 2024, "races": [{"round": 1, "date": "2024-03-01", "latitude": 25.5, "longitude": 50.6, "results": [{"driver": "d1"}]}]}]
+    counts = weather.add_historical_rain_flags(seasons)
+    assert counts == {"covered": 1, "missing": 0, "wet": 1}
+    assert seasons[0]["races"][0]["wet"] is True
 
 
 def test_season_loader_excludes_scheduled_events_without_results(monkeypatch):

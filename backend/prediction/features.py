@@ -33,13 +33,15 @@ def build_feature_rows(seasons: list[dict[str, Any]], form_window: int = 5) -> l
             circuit_history = circuit_form[(driver_id, race["circuit"])]
             delta_history = circuit_delta[(driver_id, race["circuit"])]
             time = _qualifying_time(q["raw"])
+            gap = (max(0.0, time - pole_time) if time is not None and pole_time is not None
+                   and math.isfinite(time) and math.isfinite(pole_time) else None)
             rows.append({
                 "season": race["season"], "round": race["round"], "date": race["date"], "circuit": race["circuit"],
                 "driver_id": driver_id, "constructor_id": constructor_id,
                 "grid_position": float(q["grid"] or result.get("grid") or q["qualifying_position"] or 20),
-                "qualifying_gap": max(0.0, time - pole_time) if time is not None and pole_time is not None
-                                  and math.isfinite(time) and math.isfinite(pole_time) else None,
-                "qualifying_gap_source": q["raw"].get("time_source") if time is not None and pole_time is not None else None,
+                "qualifying_gap": gap,
+                "qualifying_gap_missing": float(gap is None),
+                "qualifying_gap_source": q["raw"].get("time_source") if gap is not None else None,
                 "driver_form": _mean(old_form, 15.0), "constructor_form": _mean(team_form, 15.0),
                 "circuit_form": _mean(circuit_history[-form_window:], 15.0),
                 "dnf_rate": _mean(list(dnf[driver_id]), 0.2),

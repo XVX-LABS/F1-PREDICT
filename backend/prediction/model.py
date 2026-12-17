@@ -6,7 +6,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-BASE_FEATURES = ["grid_position", "qualifying_gap", "driver_form", "constructor_form", "circuit_form"]
+BASE_FEATURES = ["grid_position", "qualifying_gap", "qualifying_gap_missing", "driver_form", "constructor_form", "circuit_form"]
 EXPERIMENT_FEATURES = ["dnf_rate", "constructor_dnf_rate", "grid_finish_delta_circuit", "constructor_pace_delta", "wet_form"]
 # Updated by the evaluation script only after an out-of-sample feature survives.
 FEATURES = BASE_FEATURES
@@ -68,6 +68,17 @@ def predict_race(rows: list[dict[str, Any]], model=None, fallback: str = "grid",
                        "podium_probability": float(np.mean(finish[:, i] <= 3)),
                        "top10_probability": float(np.mean(finish[:, i] <= 10))})
     return output
+
+
+def rank_predictions(rows: list[dict[str, Any]], kind: str) -> list[dict[str, Any]]:
+    """Return deterministic finishing-order baselines, which make no probabilities."""
+    scores = baseline_scores(rows, kind)
+    order = np.argsort(-scores, kind="stable")
+    positions = np.empty(len(rows), dtype=float)
+    positions[order] = np.arange(1, len(rows) + 1)
+    return [{"driver_id": row["driver_id"], "expected_position": float(positions[i]),
+             "win_probability": None, "podium_probability": None, "top10_probability": None}
+            for i, row in enumerate(rows)]
 
 
 def grid_slot_predictions(rows: list[dict[str, Any]], slot_stats: dict[int, dict[str, float]],
