@@ -75,7 +75,10 @@ def _forecast(requested_season, requested_round):
     if model_path.exists():
         with model_path.open("rb") as handle:
             model = pickle.load(handle)
+    metrics_path = ARTIFACTS / "metrics.json"
+    selected_features = json.loads(metrics_path.read_text(encoding="utf-8")).get("selected_features") if metrics_path.exists() else None
     if model is None:
         train = [{**row, "rank_target": max(1, 21 - int(row["finish_position"]))} for row in prior_rows]
-        model = fit_ranker(train)
-    return {"season": target["season"], "round": target["round"], "predictions": predict_race(target_rows, model)}
+        model = fit_ranker(train, feature_names=selected_features)
+    return {"season": target["season"], "round": target["round"],
+            "predictions": predict_race(target_rows, model, feature_names=selected_features)}

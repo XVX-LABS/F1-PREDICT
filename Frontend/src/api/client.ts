@@ -20,6 +20,7 @@ export type RaceBacktestPrediction = {
   model_fitted?: boolean;
   model: DriverPrediction[];
   grid: DriverPrediction[];
+  grid_slot: DriverPrediction[];
   championship: DriverPrediction[];
   actual: Array<{ driver_id: string; finish_position: number }>;
 };
@@ -43,9 +44,26 @@ export type BacktestReport = {
   evaluated_races: number;
   warmup_grid_races?: number;
   qualifying_gap_coverage?: number;
-  metrics: { model: MetricSummary; grid: MetricSummary; championship: MetricSummary };
+  metrics: { model: MetricSummary; grid: MetricSummary; championship: MetricSummary; grid_slot: MetricSummary };
   beats_grid: boolean;
   conclusion: string;
+  selected_features?: string[];
+  feature_experiments?: Array<{
+    feature: string;
+    selected: boolean;
+    spearman_rank_correlation: number;
+    top3_hit_rate: number;
+    winner_log_loss: number;
+    winner_brier_score: number;
+    delta_winner_log_loss: number;
+    delta_winner_brier_score: number;
+    delta_top3_hit_rate: number;
+  }>;
+  qualifying_gap_source_coverage?: Record<string, number>;
+  feature_coverage?: Record<string, number>;
+  combined_feature_set_kept?: boolean;
+  core_feature_metrics?: MetricSummary;
+  selected_feature_metrics?: MetricSummary;
   predictions: RaceBacktestPrediction[];
 };
 

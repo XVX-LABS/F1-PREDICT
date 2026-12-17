@@ -4,27 +4,31 @@ export type RaceScore = {
   modelTop3: number;
   gridTop3: number;
   championshipTop3: number;
+  gridSlotTop3: number;
   modelSpearman: number | null;
   gridSpearman: number | null;
   championshipSpearman: number | null;
+  gridSlotSpearman: number | null;
 };
 
 export function scoreRace(race: RaceBacktestPrediction): RaceScore {
   const actualTop = new Set(race.actual.filter((row) => row.finish_position <= 3).map((row) => row.driver_id));
-  const hitCount = (method: 'model' | 'grid' | 'championship') =>
+  const hitCount = (method: 'model' | 'grid' | 'championship' | 'grid_slot') =>
     race[method].slice().sort((a, b) => a.expected_position - b.expected_position).slice(0, 3)
       .filter((row) => actualTop.has(row.driver_id)).length;
   return {
     modelTop3: hitCount('model'),
     gridTop3: hitCount('grid'),
     championshipTop3: hitCount('championship'),
+    gridSlotTop3: hitCount('grid_slot'),
     modelSpearman: spearman(race, 'model'),
     gridSpearman: spearman(race, 'grid'),
     championshipSpearman: spearman(race, 'championship'),
+    gridSlotSpearman: spearman(race, 'grid_slot'),
   };
 }
 
-function spearman(race: RaceBacktestPrediction, method: 'model' | 'grid' | 'championship'): number | null {
+function spearman(race: RaceBacktestPrediction, method: 'model' | 'grid' | 'championship' | 'grid_slot'): number | null {
   const actual = new Map(race.actual.map((row) => [row.driver_id, row.finish_position]));
   const rows = race[method].filter((row) => actual.has(row.driver_id));
   if (rows.length < 3) return null;
