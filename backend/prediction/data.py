@@ -18,6 +18,9 @@ ROOT = Path(__file__).resolve().parents[2]
 CACHE_DIR = Path(os.getenv("F1_PREDICTION_CACHE", str(ROOT / "backend/cache/prediction_raw")))
 DUMP_DIR = Path(os.getenv("F1_JOLPICA_DUMP_DIR", str(ROOT / "backend/cache/jolpica_dump")))
 DUMP_INFO_URL = "https://api.jolpi.ca/data/dumps/download/"
+_FASTF1_WEATHER_UNAVAILABLE = False
+_FASTF1_QUALIFYING_ATTEMPTS = 0
+_FASTF1_QUALIFYING_LIMIT = int(os.getenv("F1_FASTF1_QUALIFYING_SESSION_LIMIT", "40"))
 
 
 def _cached(key: str, fetch, refresh: bool = False):
@@ -211,7 +214,7 @@ def _dump_seasons(start_year: int, end_year: int) -> dict[int, dict[int, dict[st
                                  "givenName": driver.get("forename", ""), "familyName": driver.get("surname", "")},
                      "constructor": {"constructorId": team.get("reference", ""), "name": team.get("name", "")},
                      "position": row.get("position") or row.get("position_order") or "20",
-                     "grid": row.get("grid") or round_entry.get("car_number") or "20",
+                     "grid": row.get("grid") or "",
                      "status": row.get("detail") or ("Finished" if row.get("is_classified") == "t" else "Retired")}
         if session.get("type") == "R":
             converted["position"] = row.get("position") or "20"
@@ -219,25 +222,36 @@ def _dump_seasons(start_year: int, end_year: int) -> dict[int, dict[int, dict[st
         elif session.get("type") in {"Q1", "Q2", "Q3", "QO", "QA"}:
             key = (race_key["season"], race_key["round"], driver_ref)
             qrow = qualifying_by_event_driver.setdefault(key, {**converted, "Q1": "", "Q2": "", "Q3": ""})
-            qrow["position"] = row.get("grid") or row.get("position") or "20"
-            qrow[session["type"] if session["type"] in {"Q1", "Q2", "Q3"} else "Q3"] = row.get("time", "")
+            qrow["position"] = row.get("position") or "20"
+            segment = session["type"] if session["type"] in {"Q1", "Q2", "Q3"} else "Q3"
+            qrow[segment] = row.get("time", "")
+            if row.get("time"):
+                qrow["time_source"] = "jolpica_dump"
     for (year, round_num, _), qrow in qualifying_by_event_driver.items():
-        race_index[year][round_num]["qualifying"].append(qrow)
+        event = race_index[year][round_num]
+        result_by_id = {row["driver"]["driverId"]: row for row in event["results"]}
+        result = result_by_id.get(qrow["driver"]["driverId"], {})
+        qrow["grid"] = result.get("grid") or qrow["position"]
+        event["qualifying"].append(qrow)
     return race_index
 
 
 def _fastf1_qualifying_timing(year: int, round_num: int) -> dict[str, dict[str, Any]]:
     """Use FastF1 lap data for qualifying time gaps absent from the Jolpica CSV dump."""
+    global _FASTF1_QUALIFYING_ATTEMPTS
     import pandas as pd
     from data.fastf1_client import fastf1_client
 
     timing_cache = CACHE_DIR / f"fastf1-qualifying-v2-{year}-{round_num}.json"
     if timing_cache.exists():
         return json.loads(timing_cache.read_text(encoding="utf-8"))
-    if fastf1_client.rate_limited:
+    if fastf1_client.rate_limited or _FASTF1_QUALIFYING_ATTEMPTS >= _FASTF1_QUALIFYING_LIMIT:
         return {}
+    _FASTF1_QUALIFYING_ATTEMPTS += 1
     session = fastf1_client.get_session_laps(year, round_num, "Q", include_telemetry=False)
     if session is None:
+        timing_cache.parent.mkdir(parents=True, exist_ok=True)
+        timing_cache.write_text("{}", encoding="utf-8")
         return {}
     if getattr(session, "results", None) is None:
         timing_cache.parent.mkdir(parents=True, exist_ok=True)
@@ -264,7 +278,43 @@ def _fastf1_qualifying_timing(year: int, round_num: int) -> dict[str, dict[str, 
         timing_cache.write_text(json.dumps(timing), encoding="utf-8")
         return timing
     except Exception:
+        timing_cache.parent.mkdir(parents=True, exist_ok=True)
+        timing_cache.write_text("{}", encoding="utf-8")
         return {}
+
+
+def _fastf1_race_wet(year: int, round_num: int) -> bool | None:
+    """Return observed rainfall from the race session, or None when unavailable."""
+    global _FASTF1_WEATHER_UNAVAILABLE
+    from data.fastf1_client import fastf1_client
+
+    cache = CACHE_DIR / f"fastf1-race-weather-v1-{year}-{round_num}.json"
+    if cache.exists():
+        cached = json.loads(cache.read_text(encoding="utf-8"))
+        if cached.get("available") is False:
+            _FASTF1_WEATHER_UNAVAILABLE = True
+        return cached.get("wet")
+    if fastf1_client.rate_limited or _FASTF1_WEATHER_UNAVAILABLE:
+        return None
+    weather = fastf1_client.get_race_weather(year, round_num)
+    if weather is None or not hasattr(weather, "columns") or "Rainfall" not in weather.columns or weather.empty:
+        _FASTF1_WEATHER_UNAVAILABLE = True
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        cache.write_text(json.dumps({"available": False}), encoding="utf-8")
+        return None
+    wet = bool(weather["Rainfall"].fillna(False).astype(bool).any())
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    cache.write_text(json.dumps({"available": True, "wet": wet}), encoding="utf-8")
+    return wet
+
+
+def _add_fastf1_wet_flags(seasons: list[dict[str, Any]]) -> None:
+    for season in seasons:
+        for race in season["races"]:
+            if race.get("results"):
+                wet = _fastf1_race_wet(season["season"], race["round"])
+                if wet is not None:
+                    race["wet"] = wet
 
 
 def _add_fastf1_qualifying_gaps(seasons: list[dict[str, Any]]) -> None:
@@ -274,13 +324,12 @@ def _add_fastf1_qualifying_gaps(seasons: list[dict[str, Any]]) -> None:
             for row in race.get("qualifying", []):
                 driver = row.get("driver", row.get("Driver", {})) or {}
                 driver_id = driver.get("code") or driver.get("driverId") or ""
-                if driver_id:
+                has_dump_time = any(row.get(segment) not in (None, "") for segment in ("Q1", "Q2", "Q3"))
+                if driver_id and not has_dump_time:
                     by_driver[str(driver_id).lower()] = row
             if not by_driver:
                 continue
             timing = _fastf1_qualifying_timing(season["season"], race["round"])
-            if not timing:
-                continue
             if not timing:
                 continue
             for driver_code, row in by_driver.items():
@@ -291,6 +340,7 @@ def _add_fastf1_qualifying_gaps(seasons: list[dict[str, Any]]) -> None:
                     row["Q3"] = item["best_seconds"]
                     row["Q1"] = ""
                     row["Q2"] = ""
+                    row["time_source"] = "fastf1"
 
 
 def load_qualifying(season: int, round_num: int, refresh: bool = True) -> list[dict[str, Any]]:
@@ -299,7 +349,7 @@ def load_qualifying(season: int, round_num: int, refresh: bool = True) -> list[d
 
 
 def load_seasons(start_year: int = 2018, today: date | None = None, refresh_current: bool = False,
-                 include_qualifying_timing: bool = True) -> list[dict[str, Any]]:
+                 include_qualifying_timing: bool = True, include_weather: bool = True) -> list[dict[str, Any]]:
     """Load historic events from the Jolpica dump; use API only for current incrementals and schedule."""
     today = today or date.today()
     current_year = today.year
@@ -343,4 +393,6 @@ def load_seasons(start_year: int = 2018, today: date | None = None, refresh_curr
               for year, races in sorted(seasons.items()) if races]
     if include_qualifying_timing:
         _add_fastf1_qualifying_gaps(output)
+    if include_weather:
+        _add_fastf1_wet_flags(output)
     return output

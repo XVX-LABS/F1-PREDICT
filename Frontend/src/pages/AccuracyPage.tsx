@@ -8,6 +8,7 @@ function CalibrationChart({ metrics }: { metrics: Record<string, MetricSummary> 
     { id: 'model', label: 'Model', color: 'var(--red)' },
     { id: 'grid', label: 'Grid order', color: 'var(--muted)' },
     { id: 'championship', label: 'Championship', color: 'var(--text)' },
+    { id: 'grid_slot', label: 'Grid-slot history', color: 'var(--line)' },
   ] as const;
   const x = (value: number) => 44 + value * 260;
   const y = (value: number) => 214 - value * 180;
@@ -55,6 +56,7 @@ export default function AccuracyPage() {
     { key: 'model', label: 'Ranking model' },
     { key: 'grid', label: 'Grid order' },
     { key: 'championship', label: 'Championship order' },
+    { key: 'grid_slot', label: 'Grid-slot history' },
   ] as const;
 
   return (
@@ -69,7 +71,7 @@ export default function AccuracyPage() {
         <p className="report-note">{report.conclusion}</p>
         <div className="table-scroll">
           <table className="data-table metric-table">
-            <caption>Out-of-sample model and baseline metrics</caption>
+            <caption>Out-of-sample model and all baseline metrics</caption>
             <thead><tr><th scope="col">Method</th><th scope="col">Races</th><th scope="col">Spearman</th><th scope="col">Top-three hit rate</th><th scope="col">Winner log loss</th><th scope="col">Winner Brier score</th></tr></thead>
             <tbody>{methods.map((method) => {
               const row = report.metrics[method.key];
@@ -84,7 +86,31 @@ export default function AccuracyPage() {
             })}</tbody>
           </table>
         </div>
-        <p className="note-text">Lower log loss and Brier score are better. {report.warmup_grid_races ?? 0} early races used grid order until there was enough earlier data to fit LambdaRank; the report includes those warm-up races. Qualifying gap timing was available for {percent(report.qualifying_gap_coverage)} of driver entries.</p>
+        <p className="note-text">Lower log loss and Brier score are better. Grid-slot history reports earlier-race outcome frequencies by starting position. {report.warmup_grid_races ?? 0} early races used grid order until there was enough earlier data to fit LambdaRank. Qualifying gap timing was available for {percent(report.qualifying_gap_coverage)} of entries ({percent(report.qualifying_gap_source_coverage?.jolpica_dump ?? 0)} from the Jolpica dump and {percent(report.qualifying_gap_source_coverage?.fastf1 ?? 0)} from FastF1). Selected model features: {(report.selected_features || []).join(', ')}.</p>
+      </section>
+      <section className="content-section">
+        <div className="section-heading-row"><h2>Feature checks</h2><p className="muted-text">Each candidate was added alone to the core feature set and evaluated out of sample</p></div>
+        <div className="table-scroll">
+          <table className="data-table metric-table">
+            <caption>Metric change against the core set; lower loss and Brier, higher top-three rate are better</caption>
+            <thead><tr><th scope="col">Added feature</th><th scope="col">Decision</th><th scope="col">Spearman</th><th scope="col">Top-three hit rate</th><th scope="col">Winner log loss</th><th scope="col">Winner Brier</th><th scope="col">Log-loss change</th><th scope="col">Brier change</th><th scope="col">Top-three change</th></tr></thead>
+            <tbody>
+              {report.core_feature_metrics && <tr><th scope="row">Core feature set</th><td>Control</td><td className="num">{decimal(report.core_feature_metrics.spearman_rank_correlation)}</td><td className="num">{percent(report.core_feature_metrics.top3_hit_rate)}</td><td className="num">{decimal(report.core_feature_metrics.winner_log_loss)}</td><td className="num">{decimal(report.core_feature_metrics.winner_brier_score)}</td><td className="num">—</td><td className="num">—</td><td className="num">—</td></tr>}
+              {(report.feature_experiments || []).map((item) => <tr key={item.feature}>
+              <th scope="row">Core + {item.feature}</th><td>{item.selected ? 'Kept' : 'Not kept'}</td>
+              <td className="num">{decimal(item.spearman_rank_correlation)}</td>
+              <td className="num">{percent(item.top3_hit_rate)}</td>
+              <td className="num">{decimal(item.winner_log_loss)}</td>
+              <td className="num">{decimal(item.winner_brier_score)}</td>
+              <td className="num">{decimal(item.delta_winner_log_loss)}</td>
+              <td className="num">{decimal(item.delta_winner_brier_score)}</td>
+              <td className="num">{decimal(item.delta_top3_hit_rate)}</td>
+            </tr>)}
+              {report.selected_feature_metrics && <tr><th scope="row">Selected combined set</th><td>{report.combined_feature_set_kept ? 'Kept' : 'Core only'}</td><td className="num">{decimal(report.selected_feature_metrics.spearman_rank_correlation)}</td><td className="num">{percent(report.selected_feature_metrics.top3_hit_rate)}</td><td className="num">{decimal(report.selected_feature_metrics.winner_log_loss)}</td><td className="num">{decimal(report.selected_feature_metrics.winner_brier_score)}</td><td className="num">—</td><td className="num">—</td><td className="num">—</td></tr>}
+            </tbody>
+          </table>
+        </div>
+        <p className="note-text">Coverage: driver DNF {percent(report.feature_coverage?.dnf_rate)}, constructor DNF {percent(report.feature_coverage?.constructor_dnf_rate)}, circuit grid and finish history {percent(report.feature_coverage?.grid_finish_delta_circuit)}, constructor race pace {percent(report.feature_coverage?.constructor_pace_delta)}, wet-race form {percent(report.feature_coverage?.wet_form)}. The selected combined set {report.combined_feature_set_kept ? 'improved all three probability checks' : 'did not improve all three probability checks'}.</p>
       </section>
       <section className="content-section">
         <div className="section-heading-row"><h2>Winner calibration</h2><p className="muted-text">Observed win frequency by predicted probability bin</p></div>
@@ -95,13 +121,13 @@ export default function AccuracyPage() {
         <div className="table-scroll">
           <table className="data-table race-results-table">
             <caption>Walk-forward top-three hits by race, compared with both baselines</caption>
-            <thead><tr><th scope="col">Season</th><th scope="col">Round</th><th scope="col">Model source</th><th scope="col">Model hits</th><th scope="col">Grid hits</th><th scope="col">Championship hits</th><th scope="col">Spearman · model</th><th scope="col">Spearman · grid</th><th scope="col">Spearman · championship</th></tr></thead>
+            <thead><tr><th scope="col">Season</th><th scope="col">Round</th><th scope="col">Model source</th><th scope="col">Model hits</th><th scope="col">Grid hits</th><th scope="col">Championship hits</th><th scope="col">Grid-slot hits</th><th scope="col">Spearman · model</th><th scope="col">Spearman · grid</th><th scope="col">Spearman · championship</th><th scope="col">Spearman · grid-slot</th></tr></thead>
             <tbody>{report.predictions.map((race) => {
               const score = scoreRace(race);
               return <tr key={`${race.season}-${race.round}`}>
                 <td className="num">{race.season}</td><td className="num">{race.round}</td><td>{race.model_fitted === false ? 'Grid warm-up' : 'LambdaRank'}</td>
-                <td className="num">{score.modelTop3}/3</td><td className="num">{score.gridTop3}/3</td><td className="num">{score.championshipTop3}/3</td>
-                <td className="num">{decimal(score.modelSpearman)}</td><td className="num">{decimal(score.gridSpearman)}</td><td className="num">{decimal(score.championshipSpearman)}</td>
+                <td className="num">{score.modelTop3}/3</td><td className="num">{score.gridTop3}/3</td><td className="num">{score.championshipTop3}/3</td><td className="num">{score.gridSlotTop3}/3</td>
+                <td className="num">{decimal(score.modelSpearman)}</td><td className="num">{decimal(score.gridSpearman)}</td><td className="num">{decimal(score.championshipSpearman)}</td><td className="num">{decimal(score.gridSlotSpearman)}</td>
               </tr>;
             })}</tbody>
           </table>

@@ -98,6 +98,20 @@ class FastF1Client:
             logger.error(f"Failed to get driver laps: {e}")
             return None
 
+    def get_race_weather(self, season: int, round_num: int) -> Optional[Any]:
+        """Load race-session weather only; used to identify historically wet races."""
+        try:
+            if self.rate_limited:
+                return None
+            session = fastf1.get_session(season, round_num, "R")
+            session.load(laps=False, telemetry=False, weather=True, messages=False)
+            return session.weather_data
+        except Exception as e:
+            if "calls/h" in str(e).lower() or "rate limit" in str(e).lower():
+                self.rate_limited = True
+            logger.error(f"Failed to load FastF1 race weather: {e}")
+            return None
+
 # Global instance
 fastf1_client = FastF1Client()
 

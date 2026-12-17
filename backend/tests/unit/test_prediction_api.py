@@ -18,7 +18,7 @@ def test_prediction_endpoints_return_pydantic_shapes(tmp_path, monkeypatch):
     race = {"season": 2024, "round": 1, "date": "2099-03-01", "circuit": "test", "results": [],
             "qualifying": [{"driver": {"driverId": "d1"}, "position": "1", "Q1": "1:30.000"}]}
     monkeypatch.setattr(predictions, "load_seasons", lambda refresh_current=False, include_qualifying_timing=True: [{"season": 2024, "races": [race]}])
-    monkeypatch.setattr(predictions, "fit_ranker", lambda rows: None)
+    monkeypatch.setattr(predictions, "fit_ranker", lambda rows, feature_names=None: None)
     monkeypatch.setattr(prediction_data, "_add_fastf1_qualifying_gaps", lambda seasons: None)
     (tmp_path / "backtest_predictions.json").write_text("[]")
     (tmp_path / "metrics.json").write_text(json.dumps({"metrics": {}, "beats_grid": False,

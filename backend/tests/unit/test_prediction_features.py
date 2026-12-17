@@ -3,7 +3,7 @@ from datetime import date
 
 from prediction.features import build_feature_rows
 from prediction import evaluation
-from prediction.model import FEATURES
+from prediction.model import BASE_FEATURES, EXPERIMENT_FEATURES
 from prediction import data
 
 
@@ -23,7 +23,7 @@ def test_features_only_use_races_strictly_before_prediction():
         k: target_after[k] for k in ("driver_form", "constructor_form", "circuit_form", "dnf_rate")}
     assert target_before["driver_form"] == 1
     assert target_before["circuit_form"] == 1
-    assert FEATURES == ["grid_position", "qualifying_gap", "driver_form", "constructor_form", "circuit_form", "dnf_rate"]
+    assert BASE_FEATURES == ["grid_position", "qualifying_gap", "driver_form", "constructor_form", "circuit_form"]
 
 
 def test_changing_target_and_later_outcomes_does_not_change_target_features():
@@ -32,8 +32,35 @@ def test_changing_target_and_later_outcomes_does_not_change_target_features():
     changed[1]["results"][0]["constructor"]["constructorId"] = "post-race-only-change"
     first = next(row for row in build_feature_rows([{"season": 2024, "races": baseline}]) if row["round"] == 2)
     second = next(row for row in build_feature_rows([{"season": 2024, "races": changed}]) if row["round"] == 2)
-    feature_names = ("grid_position", "qualifying_gap", "driver_form", "constructor_form", "circuit_form", "dnf_rate", "championship_points", "constructor_id")
+    feature_names = ("grid_position", "qualifying_gap", "driver_form", "constructor_form", "circuit_form", "dnf_rate", "constructor_dnf_rate", "grid_finish_delta_circuit", "constructor_pace_delta", "wet_form", "championship_points", "constructor_id")
     assert {key: first[key] for key in feature_names} == {key: second[key] for key in feature_names}
+
+
+def test_each_candidate_feature_uses_only_prior_race_information():
+    races = []
+    for round_num in range(1, 5):
+        race = _race(round_num, round_num + 1)
+        race["wet"] = round_num == 1
+        race["qualifying"] = [
+            {"driver": {"driverId": "d1"}, "constructor": {"constructorId": "c1"}, "position": "2", "Q1": "1:30.000"},
+            {"driver": {"driverId": "d2"}, "constructor": {"constructorId": "c1"}, "position": "5", "Q1": "1:31.000"},
+        ]
+        race["results"] = [
+            {"driver": {"driverId": "d1"}, "constructor": {"constructorId": "c1"}, "position": str(round_num), "status": "Finished"},
+            {"driver": {"driverId": "d2"}, "constructor": {"constructorId": "c1"}, "position": str(10 + round_num), "status": "Finished"},
+        ]
+        races.append(race)
+    changed = json.loads(json.dumps(races))
+    changed[2]["results"][0]["position"] = "19"
+    changed[3]["results"][0]["position"] = "20"
+    changed[2]["wet"] = False
+    changed[3]["wet"] = True
+    before = next(row for row in build_feature_rows([{"season": 2024, "races": races}]) if row["round"] == 3 and row["driver_id"] == "d1")
+    after = next(row for row in build_feature_rows([{"season": 2024, "races": changed}]) if row["round"] == 3 and row["driver_id"] == "d1")
+    for feature in EXPERIMENT_FEATURES:
+        assert before[feature] == after[feature], feature
+    assert before["wet_form"] == 1
+    assert before["constructor_dnf_rate"] == 0
 
 
 def test_walk_forward_training_contains_only_earlier_races(monkeypatch):
@@ -51,7 +78,7 @@ def test_walk_forward_training_contains_only_earlier_races(monkeypatch):
         def predict(self, matrix):
             return [0.0] * len(matrix)
 
-    def capture_fit(train_rows):
+    def capture_fit(train_rows, feature_names=None):
         fit_keys.append({(r["season"], r["round"]) for r in train_rows})
         return FakeRanker() if train_rows else None
 
@@ -67,6 +94,23 @@ def test_walk_forward_training_contains_only_earlier_races(monkeypatch):
         assert (race["season"], race["round"]) not in fitted
 
 
+def test_grid_slot_baseline_uses_only_earlier_race_frequencies(monkeypatch):
+    monkeypatch.setattr(evaluation, "fit_ranker", lambda rows, feature_names=None: None)
+    rows = []
+    for round_num, winner_position in ((1, 2), (2, 1)):
+        for driver, grid in (("a", 1), ("b", 2), ("c", 3)):
+            rows.append({"season": 2024, "round": round_num, "driver_id": driver,
+                         "grid_position": grid, "finish_position": (1 if grid == winner_position else grid + 2),
+                         "rank_target": 1, "qualifying_gap": None, "driver_form": 1,
+                         "constructor_form": 1, "circuit_form": 1, "dnf_rate": 0})
+    output = evaluation.walk_forward(rows)
+    first = {entry["driver_id"]: entry for entry in output["predictions"][0]["grid_slot"]}
+    second = {entry["driver_id"]: entry for entry in output["predictions"][1]["grid_slot"]}
+    assert first["a"]["win_probability"] == 1 / 3  # cold-start uniform prior
+    assert second["a"]["win_probability"] == 0  # grid slot 1 did not win in round 1
+    assert second["b"]["win_probability"] == 1  # grid slot 2 won in round 1
+
+
 def test_jolpica_dump_relations_build_real_race_and_qualifying_rows(monkeypatch):
     tables = {
         "formula_one_season": [{"id": "s1", "year": "2024"}],
@@ -77,8 +121,8 @@ def test_jolpica_dump_relations_build_real_race_and_qualifying_rows(monkeypatch)
             {"id": "qual1", "round_id": "r1", "type": "Q1"},
         ],
         "formula_one_sessionentry": [
-            {"id": "1", "session_id": "race1", "round_entry_id": "entry1", "position": "1", "detail": "Finished", "grid": "1"},
-            {"id": "2", "session_id": "qual1", "round_entry_id": "entry1", "position": "1", "detail": "", "grid": "1", "time": "1:30.000"},
+            {"id": "1", "session_id": "race1", "round_entry_id": "entry1", "position": "1", "detail": "Finished", "grid": "5"},
+            {"id": "2", "session_id": "qual1", "round_entry_id": "entry1", "position": "1", "detail": "", "grid": "", "time": "1:30.000"},
         ],
         "formula_one_roundentry": [{"id": "entry1", "round_id": "r1", "team_driver_id": "td1", "car_number": "1"}],
         "formula_one_teamdriver": [{"id": "td1", "driver_id": "d1", "team_id": "t1"}],
@@ -93,6 +137,8 @@ def test_jolpica_dump_relations_build_real_race_and_qualifying_rows(monkeypatch)
     assert event["results"][0]["driver"]["driverId"] == "driver-one"
     assert event["results"][0]["constructor"]["constructorId"] == "team-one"
     assert event["qualifying"][0]["Q1"] == "1:30.000"
+    assert event["qualifying"][0]["position"] == "1"
+    assert event["qualifying"][0]["grid"] == "5"
 
 
 def test_fastf1_lap_timing_enrichment_uses_driver_codes_and_keeps_missing_values(monkeypatch):
@@ -108,6 +154,19 @@ def test_fastf1_lap_timing_enrichment_uses_driver_codes_and_keeps_missing_values
     assert [row["Q3"] for row in seasons[0]["races"][0]["qualifying"]] == [90.0, 91.5, ""]
 
 
+def test_fastf1_is_only_used_for_qualifying_rows_without_dump_times(monkeypatch):
+    seasons = [{"season": 2024, "races": [{"round": 1, "qualifying": [
+        {"driver": {"driverId": "has-time", "code": "AAA"}, "Q1": "1:30.000", "Q2": "", "Q3": ""},
+        {"driver": {"driverId": "missing-time", "code": "BBB"}, "Q1": "", "Q2": "", "Q3": ""},
+    ]}]}]
+    calls = []
+    monkeypatch.setattr(data, "_fastf1_qualifying_timing", lambda year, round_num: calls.append((year, round_num)) or {"aaa": {"best_seconds": 90}, "bbb": {"best_seconds": 91}})
+    data._add_fastf1_qualifying_gaps(seasons)
+    assert calls == [(2024, 1)]
+    assert seasons[0]["races"][0]["qualifying"][0]["Q1"] == "1:30.000"
+    assert seasons[0]["races"][0]["qualifying"][1]["time_source"] == "fastf1"
+
+
 def test_season_loader_excludes_scheduled_events_without_results(monkeypatch):
     completed = {"season": 2024, "round": 1, "date": "2024-03-01", "results": [{"position": "1"}], "qualifying": []}
     incomplete = {"season": 2024, "round": 2, "date": "2024-04-01", "results": [], "qualifying": []}
@@ -116,7 +175,7 @@ def test_season_loader_excludes_scheduled_events_without_results(monkeypatch):
         {"round": "1", "date": "2024-03-01"}, {"round": "2", "date": "2024-04-01"}
     ] if key == "schedule:2024" else []))
 
-    seasons = data.load_seasons(today=date(2024, 5, 1), include_qualifying_timing=False)
+    seasons = data.load_seasons(today=date(2024, 5, 1), include_qualifying_timing=False, include_weather=False)
     assert [race["round"] for race in seasons[0]["races"]] == [1]
 
 
